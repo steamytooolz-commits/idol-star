@@ -1,0 +1,14 @@
+# Godot generated data
+.godot/
+*.import
+build/
+android/
+*.apk
+*.aab
+*.keystore
+*.jks
+*.pck
+# Local tooling
+__pycache__/
+*.pyc
+.DS_Store
