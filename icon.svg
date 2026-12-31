@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="35%" r="80%">
+      <stop offset="0%" stop-color="#2b2350"/>
+      <stop offset="55%" stop-color="#13162b"/>
+      <stop offset="100%" stop-color="#080a16"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffe7a3"/>
+      <stop offset="45%" stop-color="#f6c453"/>
+      <stop offset="100%" stop-color="#d88a2a"/>
+    </linearGradient>
+    <linearGradient id="beamA" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ff4d8d" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#ff4d8d" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="beamB" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#47d7e8" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#47d7e8" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+  <polygon points="92,0 232,0 36,512 0,512 0,330" fill="url(#beamA)"/>
+  <polygon points="420,0 280,0 476,512 512,512 512,330" fill="url(#beamB)"/>
+  <circle cx="256" cy="238" r="162" fill="none" stroke="#f6c453" stroke-width="6" opacity="0.25"/>
+  <circle cx="256" cy="238" r="136" fill="none" stroke="#f6c453" stroke-width="3" opacity="0.45"/>
+  <g fill="url(#gold)">
+    <polygon points="256,104 281,178 359,178 296,225 319,300 256,253 193,300 216,225 153,178 231,178"/>
+  </g>
+  <g transform="translate(256 330)">
+    <rect x="-34" y="-74" width="68" height="104" rx="34" fill="#f7f3ea"/>
+    <rect x="-24" y="-62" width="48" height="80" rx="24" fill="#1a1d33"/>
+    <line x1="-16" y1="-42" x2="16" y2="-42" stroke="#f6c453" stroke-width="5"/>
+    <line x1="-16" y1="-26" x2="16" y2="-26" stroke="#f6c453" stroke-width="5"/>
+    <line x1="-16" y1="-10" x2="16" y2="-10" stroke="#f6c453" stroke-width="5"/>
+    <path d="M-48 6 A48 48 0 0 0 48 6" fill="none" stroke="#f7f3ea" stroke-width="10" stroke-linecap="round"/>
+    <line x1="0" y1="54" x2="0" y2="86" stroke="#f7f3ea" stroke-width="10" stroke-linecap="round"/>
+    <line x1="-30" y1="88" x2="30" y2="88" stroke="#f7f3ea" stroke-width="10" stroke-linecap="round"/>
+  </g>
+  <g fill="#ff4d8d">
+    <circle cx="92" cy="106" r="9"/>
+    <circle cx="420" cy="102" r="12"/>
+    <circle cx="398" cy="62" r="5"/>
+    <circle cx="112" cy="64" r="5"/>
+  </g>
+</svg>
