@@ -75,6 +75,6 @@ const GOAL_LABELS := {
 const MANAGER_TEMPLATES := [
 	{"key": "hustler", "title": "Hungry Hustler", "pct": 0.12, "skill": 0.16, "signing_fee": 500, "bio": "Books everything that moves. Answers messages at 02:00. Will hustle for a percentage."},
 	{"key": "veteran", "title": "Industry Veteran", "pct": 0.18, "skill": 0.30, "signing_fee": 2500, "bio": "Twenty years of favours and grudges. Opens doors, but takes a proper slice."},
-	{"key": "friend", "title": "Loyal Friend", "pct": 0.08, "skill": 0.06, "signing_fee": 0, "bio": "Believes in you before the numbers do. Learning the business as they go."},
+	{"key": "friend", "title": "Loyal Friend", "pct": 0.08, "skill": 0.05, "signing_fee": 0, "bio": "Believes in you before the numbers do. Learning the business as they go."},
 ]
 const LAWYER_TEMPLATE := {"title": "Entertainment Lawyer", "fee": 1500, "review_fee": 600, "bio": "Reads the fine print so you do not sign away your grandmother's piano."}
