@@ -150,7 +150,7 @@ func _run(main: Control) -> void:
 		fc.choose_battle_steal("")
 		main.refresh_current()
 		await process_frame
-	fc.enter_knockouts()
+		fc.enter_knockouts()
 	main.refresh_current()
 	await process_frame
 	guard = 0
@@ -177,6 +177,20 @@ func _run(main: Control) -> void:
 	main.refresh_current()
 	await process_frame
 	print("SMOKE fc final stage=", fc.stage, " champion=", fc.champion_id != "")
+	# Expansion screens: phone, people, store, community, help, studio.
+	for pair in [["phone", {"tab": "threads"}], ["phone", {"tab": "email"}], ["phone", {"tab": "voicemail"}], ["phone", {"tab": "calls"}], ["phone", {"tab": "contacts"}], ["people", {}], ["store", {"tab": "store"}], ["store", {"tab": "community"}], ["help", {}], ["studio", {}]]:
+		main.show_screen(String(pair[0]), pair[1])
+		await process_frame
+		await process_frame
+	var gs2: GameState = main.game
+	main.show_screen("people")
+	await process_frame
+	main._screen._open_actions(gs2, String(PhoneApp.contacts(gs2)[0].id))
+	await process_frame
+	main.close_modal()
+	print("SMOKE expansion screens ok")
+	DLC.revoke("rewards")
+	DLC.revoke("world_tour")
 	print("UI_SMOKE_DONE")
 	main.game = null
 	main.fc_game = null
