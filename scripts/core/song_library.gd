@@ -58,6 +58,9 @@ static func get_song(song_id: String) -> Dictionary:
 	for s in ALL:
 		if s.id == song_id:
 			return s
+	var extra := DLCGame.reward_song(song_id)
+	if not extra.is_empty():
+		return extra
 	return ALL[0]
 
 
