@@ -152,6 +152,12 @@ static func end_day(state: GameState, skipped: bool = false) -> void:
 		state.player["endorsements"] = keep
 	state.day += 1
 	state.daily = state.new_daily(state.day)
+	Relationships.tick(state)
+	PhoneApp.tick(state)
+	DayEvents.tick(state)
+	DLCGame.tick(state)
+	Community.tick(state)
+	Arcs.tick(state)
 	WorldSim.tick(state, skipped)
 	Career.refresh_endorsement_offers(state)
 	Career.maybe_scout_offer(state)
