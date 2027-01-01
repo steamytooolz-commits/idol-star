@@ -43,10 +43,13 @@ static func start_season(state: GameState, season_no: int, start_day: int, city:
 	var schedule := Calendar.build_schedule(start_day, themes, city)
 	var cast: Array = []
 	for i in range(GameState.START_FIELD - 1):
-		var c := NPCFactory.make_contestant(rng, used_names, i, season_no)
+		var c: Dictionary = Arcs.make_contestant(rng, used_names, i, season_no) if i % 4 == 3 else NPCFactory.make_contestant(rng, used_names, i, season_no)
 		state.npcs[c.id] = c
 		cast.append(c.id)
-	var judge_arches := Util.pick_unique(rng, PeopleData.JUDGE_ARCHETYPES, 4)
+	var judge_pool: Array = PeopleData.JUDGE_ARCHETYPES.duplicate()
+	if DLC.owns("judges_feuds"):
+		judge_pool.append_array(Arcs.EXTRA_JUDGES)
+	var judge_arches := Util.pick_unique(rng, judge_pool, 4)
 	var judge_ids: Array = []
 	for i in range(judge_arches.size()):
 		var j := NPCFactory.make_judge(rng, used_names, i, season_no, judge_arches[i])
@@ -73,7 +76,9 @@ static func start_season(state: GameState, season_no: int, start_day: int, city:
 	var host := NPCFactory.make_host(rng, used_names, season_no)
 	state.npcs[host.id] = host
 	var mentor_ids: Array = []
-	var mentor_tpls := Util.pick_unique(rng, PeopleData.MENTOR_TEMPLATES, 4)
+	var mentor_pool: Array = PeopleData.MENTOR_TEMPLATES.duplicate()
+	mentor_pool.append_array(Arcs.EXTRA_MENTORS)
+	var mentor_tpls := Util.pick_unique(rng, mentor_pool, 4)
 	var winners: Array = state.legacy.get("winners", [])
 	var legend: Dictionary = {}
 	if not winners.is_empty():
@@ -130,6 +135,24 @@ static func start_season(state: GameState, season_no: int, start_day: int, city:
 	if not legend.is_empty():
 		state.add_headline(StoryData.HEADLINE_TEMPLATES["return"].format({"a": legend.name}), "return")
 	Career.refresh_endorsement_offers(state)
+	Arcs.apply(state)
+	DLCGame.on_season_start(state)
+
+
+static func _pre_show(state: GameState, event: Dictionary, perf: Dictionary, song: Dictionary) -> void:
+	# Applies the stage plan, the season twist and DLC bonuses to a player
+	# performance before judges score it. Safe no-op for empty performances.
+	if perf.is_empty() or song.is_empty():
+		return
+	StagePlan.apply_to_perf(state, event, perf, song)
+	var tw := Arcs.twist_bonus(state, event, song)
+	if float(tw[0]) != 0.0:
+		perf["total"] = clampf(float(perf.get("total", 50.0)) + float(tw[0]), 0.0, 100.0)
+		perf["twist_bonus"] = float(tw[0])
+		if not (perf.get("stage_notes", null) is Array):
+			perf["stage_notes"] = []
+		perf.stage_notes.append(String(tw[1]))
+	DLCGame.on_player_perf(state, event, perf, song)
 
 
 static func _choose_plan_song(npc: Dictionary, song_ids: Array, event: Dictionary, rng: RandomNumberGenerator, taken: Dictionary) -> String:
@@ -198,14 +221,17 @@ static func _steal_check(state: GameState, event: Dictionary, song_id: String) -
 
 
 static func advance_by_judges(state: GameState, event: Dictionary, player_perf: Dictionary, song: Dictionary, song_id: String = "") -> Dictionary:
+	_pre_show(state, event, player_perf, song)
 	return SeasonFlowLive.advance_by_judges(state, event, player_perf, song, song_id)
 
 
 static func resolve_audition(state: GameState, event: Dictionary, player_perf: Dictionary, song: Dictionary, song_id: String, producer_round: bool = true) -> Dictionary:
+	_pre_show(state, event, player_perf, song)
 	return SeasonFlowLive.resolve_audition(state, event, player_perf, song, song_id, producer_round)
 
 
 static func run_live_night(state: GameState, event: Dictionary, player_perf: Dictionary, song: Dictionary, song_id: String) -> Dictionary:
+	_pre_show(state, event, player_perf, song)
 	return SeasonFlowLive.run_live_night(state, event, player_perf, song, song_id)
 
 
@@ -218,6 +244,7 @@ static func finalize_results(state: GameState, event: Dictionary, player_singoff
 
 
 static func run_finale(state: GameState, event: Dictionary, player_perf: Dictionary, song: Dictionary, song_id: String) -> Dictionary:
+	_pre_show(state, event, player_perf, song)
 	return SeasonFlowLive.run_finale(state, event, player_perf, song, song_id)
 
 
