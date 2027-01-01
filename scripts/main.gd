@@ -1,6 +1,4 @@
 extends Control
-## Idol Star application controller: screen routing, event prep dialogs, modal
-## sheets, toasts, and the link between the UI and the season engine.
 
 const SCREENS := {
 	"title": "res://scripts/ui/title_screen.gd",
@@ -14,6 +12,11 @@ const SCREENS := {
 	"four_chairs": "res://scripts/ui/four_chairs_screen.gd",
 	"performance": "res://scripts/ui/performance_screen.gd",
 	"result": "res://scripts/ui/result_screen.gd",
+	"phone": "res://scripts/ui/phone_screen.gd",
+	"people": "res://scripts/ui/people_screen.gd",
+	"store": "res://scripts/ui/store_screen.gd",
+	"help": "res://scripts/ui/help_screen.gd",
+	"studio": "res://scripts/ui/studio_screen.gd",
 }
 
 var game: GameState = null
@@ -28,7 +31,6 @@ var _modal_layer: CanvasLayer
 var _toast_layer: CanvasLayer
 var _screen: Control = null
 var _toast_panel: Control = null
-
 
 func _ready() -> void:
 	UI.full_rect(self)
@@ -49,15 +51,13 @@ func _ready() -> void:
 	add_child(_toast_layer)
 	Audio.apply_settings()
 	show_screen("title")
-	# First launch: make sure the player sees how to start if an old autosave exists.
+	ExpansionUI.attach(self)
 	if SaveManager.any_save_exists():
 		call_deferred("_greet_returning")
-
 
 func _greet_returning() -> void:
 	if current_screen == "title":
 		toast("Welcome back. Tap Continue to pick up your autosave.")
-
 
 func show_screen(screen_name: String, args: Dictionary = {}) -> void:
 	if not SCREENS.has(screen_name):
@@ -72,11 +72,14 @@ func show_screen(screen_name: String, args: Dictionary = {}) -> void:
 	_screen.app = self
 	_screen.args = args
 	_screen_root.add_child(_screen)
+	call_deferred("_after_screen", screen_name)
 
+func _after_screen(screen_name: String) -> void:
+	if current_screen == screen_name:
+		ExpansionUI.on_screen(screen_name)
 
 func refresh_current() -> void:
 	show_screen(current_screen, current_args)
-
 
 func toast(text: String) -> void:
 	_clear_toast()
@@ -107,24 +110,19 @@ func toast(text: String) -> void:
 	var timer := get_tree().create_timer(2.6)
 	timer.timeout.connect(_clear_toast.bind(root))
 
-
 func _clear_toast(which: Control = null) -> void:
 	if which != null:
 		if _toast_panel != which:
 			return
-	elif _toast_panel != null and is_instance_valid(_toast_panel) and _toast_panel != which:
-		pass
 	if _toast_panel != null and is_instance_valid(_toast_panel):
 		_toast_panel.queue_free()
 	_toast_panel = null
-
 
 func close_modal() -> void:
 	if _modal_layer == null:
 		return
 	for ch in _modal_layer.get_children():
 		ch.queue_free()
-
 
 func open_modal(title: String, body: Variant, buttons: Array = [], opts: Dictionary = {}) -> void:
 	close_modal()
@@ -168,7 +166,6 @@ func open_modal(title: String, body: Variant, buttons: Array = [], opts: Diction
 		btn.pressed.connect(_on_modal_button.bind(b))
 		v.add_child(btn)
 
-
 func _on_modal_button(b: Dictionary) -> void:
 	var cb = b.get("cb", null)
 	Audio.play_sfx("click")
@@ -176,13 +173,11 @@ func _on_modal_button(b: Dictionary) -> void:
 	if cb is Callable and cb.is_valid():
 		cb.call()
 
-
 func confirm(title: String, body: String, yes_text: String, on_yes: Callable) -> void:
 	open_modal(title, UI.label(body, 23, UI.TEXT, true), [
 		{"text": Loc.t("cancel"), "variant": "ghost"},
 		{"text": yes_text, "variant": "danger", "cb": on_yes},
 	], {"body_height": 180})
-
 
 func show_how_to_play() -> void:
 	var body := UI.vbox(12)
@@ -190,7 +185,7 @@ func show_how_to_play() -> void:
 		["Your goal", "Win Idol Star, or go as far as you can. Forty hopefuls start each season. Survive auditions and theatre week, make the Top 20, the Top 10 live shows and the Top 5 finale, then take the crown. After that, keep going: endless seasons, releases, tours, deals and endorsements await."],
 		["Daily rhythm", "Each day gives you 3 action points and three daily goals. Actions cost energy. When you finish your main event, the day ends and the world moves: rivals train, alumni release music, gossip spreads, and living costs bite every seven days."],
 		["Training", "Vocal Drill, Breath Work, Dance Class and Genre Lesson raise your stats. Rehearse Set adds up to +12 to your next performance. Vocal Rest restores energy, strain and burnout. Side Gig pays cash. Too much vocal strain can cost you your voice for two days."],
-		["Main events", "Go to Event opens today's show. Pick a song, an arrangement (Band, Stripped or Full Stage) and an emotion. Then play the live performance minigame: tap pitch notes, hold your breath when the cyan bar shows, and hit dance sequences in order."],
+		["Main events", "Go to Event opens today's show. Pick a song, an arrangement (Band, Stripped, Full Stage, Acoustic or Choir) and an emotion. Then plan the stage, then play the live performance minigame: tap pitch notes, hold your breath when the cyan bar shows, and hit dance sequences in order."],
 		["Auditions", "Producers panel: 2 of 3 YES earns a golden ticket. Judges panel: 3 of 4 YES sends you to theatre week. Singing a song a rival has planned steals it: you may gain an edge, but the rival remembers it."],
 		["Live shows and results", "Solo, group, genre and showcase nights are scored by the judges. Live nights add a regional public vote. On Results Night the bottom group sings again. The judges have one save for the whole season. Player in the bottom must win a sing-off performance."],
 		["The finale", "Five finalists sing a theme song, then a coronation song. That night is 40% of your final performance, coronation 60%. The winner is 65% public vote and 35% judges' combined score. The champion gets R500 000, a car, a trophy, 25 000 fans and three contract offers."],
@@ -208,7 +203,6 @@ func show_how_to_play() -> void:
 		body.add_child(p)
 	open_modal("How to Play", body, [{"text": Loc.t("close"), "variant": "primary"}], {"body_height": 600})
 
-
 func start_new_game(profile: Dictionary, slot: int) -> void:
 	game = GameState.new_game(slot, profile)
 	pending_event = {}
@@ -218,11 +212,9 @@ func start_new_game(profile: Dictionary, slot: int) -> void:
 	show_screen("home")
 	toast("Season 1 begins in %s. Train, then go to your first audition." % String(profile.get("city", "your city")))
 
-
 func save_auto() -> void:
 	if game != null:
 		SaveManager.autosave(game)
-
 
 func after_action(res: Dictionary) -> void:
 	if not bool(res.get("ok", false)):
@@ -232,8 +224,8 @@ func after_action(res: Dictionary) -> void:
 	save_auto()
 	Audio.play_sfx("success")
 	toast(String(res.get("msg", "Done.")))
+	ExpansionUI.trigger("action_done")
 	refresh_current()
-
 
 func career_done(msg: String, title: String) -> void:
 	save_auto()
@@ -243,7 +235,6 @@ func career_done(msg: String, title: String) -> void:
 	body.add_child(UI.label(msg, 23, UI.TEXT, true))
 	open_modal(title, body, [{"text": "Continue", "variant": "primary"}], {"body_height": 150})
 
-
 func end_day_and_refresh(skipped: bool) -> void:
 	if game == null:
 		return
@@ -252,9 +243,9 @@ func end_day_and_refresh(skipped: bool) -> void:
 		return
 	SeasonFlow.end_day(game, skipped)
 	save_auto()
+	ExpansionUI.trigger("day_ended")
 	refresh_current()
 	toast("Day %d begins. %s energy, %d actions." % [game.day, str(int(round(float(game.player.energy)))), int(game.daily.ap)])
-
 
 func rest_until_event() -> void:
 	if game == null or bool(game.season.get("over", false)):
@@ -270,7 +261,6 @@ func rest_until_event() -> void:
 	refresh_current()
 	toast("You rested until %s (Day %d)." % [String(nxt.title), int(nxt.day)])
 
-
 func on_start_next_season() -> void:
 	if game == null:
 		return
@@ -284,13 +274,11 @@ func on_start_next_season() -> void:
 	else:
 		toast("Finish the current season first.")
 
-
-# ---------------------------------------------------------------- event flow
-
 func go_to_event(ev: Dictionary) -> void:
 	if game == null:
 		return
 	pending_event = ev
+	ExpansionUI.trigger("event_started")
 	match String(ev.kind):
 		"results":
 			_open_results_preview(ev)
@@ -308,7 +296,6 @@ func go_to_event(ev: Dictionary) -> void:
 		_:
 			_open_song_pick(ev, false)
 
-
 func _intro_audition(ev: Dictionary, producers: bool) -> void:
 	var body := UI.vbox(8)
 	if producers:
@@ -323,7 +310,6 @@ func _intro_audition(ev: Dictionary, producers: bool) -> void:
 		{"text": Loc.t("cancel"), "variant": "ghost"},
 		{"text": "Choose a Song", "variant": "primary", "cb": func(): _open_song_pick(ev, producers)},
 	], {"body_height": 240})
-
 
 func _open_group_pick(ev: Dictionary) -> void:
 	var gs: GameState = game
@@ -352,14 +338,12 @@ func _open_group_pick(ev: Dictionary) -> void:
 		body.add_child(card)
 	open_modal("Pick Your Group Partner", body, [{"text": Loc.t("cancel"), "variant": "ghost"}], {"body_height": 540})
 
-
 func _choose_group_partner(ev: Dictionary, npc_id: String) -> void:
 	var npc: Dictionary = game.npcs[npc_id]
 	game.season["group_partner_id"] = npc_id
 	game.season["group_partner_style"] = String(npc.group_style)
 	save_auto()
 	_open_song_pick(ev, false)
-
 
 func _open_mentor_pick(ev: Dictionary) -> void:
 	var gs: GameState = game
@@ -381,12 +365,10 @@ func _open_mentor_pick(ev: Dictionary) -> void:
 		body.add_child(card)
 	open_modal("Choose Your Mentor", body, [{"text": Loc.t("cancel"), "variant": "ghost"}], {"body_height": 560})
 
-
 func _choose_mentor(ev: Dictionary, mid: String) -> void:
 	game.season["mentor_id"] = mid
 	save_auto()
 	_open_song_pick(ev, false)
-
 
 func _open_song_pick(ev: Dictionary, producers: bool) -> void:
 	close_modal()
@@ -411,7 +393,6 @@ func _open_song_pick(ev: Dictionary, producers: bool) -> void:
 		body.add_child(b)
 	open_modal(Loc.t("choose_song") if Loc.t("choose_song") != "choose_song" else "Choose Your Song", body, [{"text": Loc.t("cancel"), "variant": "ghost"}], {"body_height": 580})
 
-
 func _pick_song(ev: Dictionary, song_id: String) -> void:
 	close_modal()
 	var rivals := SeasonFlow.planned_song_rivals(game, String(ev.id), song_id)
@@ -425,7 +406,6 @@ func _pick_song(ev: Dictionary, song_id: String) -> void:
 		], {"body_height": 240})
 		return
 	_open_setup(ev, song_id)
-
 
 func _open_setup(ev: Dictionary, song_id: String) -> void:
 	var gs: GameState = game
@@ -445,14 +425,13 @@ func _open_setup(ev: Dictionary, song_id: String) -> void:
 	if not rivals.is_empty():
 		body.add_child(UI.label("Warning: %s has this song in their plan too. You will steal it if you go ahead." % String(rivals[0].name), 20, UI.PINK, true))
 	body.add_child(UI.label("Pick an arrangement. Stripped rewards Vocal 65+ (+2) and punishes weak vocals (-1.5). Full Stage rewards Dance 65+ and energy 50+ (+2.5) and punishes otherwise (-2). Band is a safe +1.", 20, UI.MUTED, true))
-	for arr in [["Band", "Safe +1. Band, backing singers and a live rhythm section."], ["Stripped", "Just you and a piano. Rewards strong vocals."], ["Full Stage", "Dancers, pyro and a big production. Rewards strong dance and energy."]]:
+	for arr in [["Band", "Safe +1. Band, backing singers and a live rhythm section."], ["Stripped", "Just you and a piano. Rewards strong vocals."], ["Full Stage", "Dancers, pyro and a big production. Rewards strong dance and energy."], ["Acoustic", "Guitar and voice. Rewards good breath (62+)."], ["Choir", "Gospel choir behind you. Rewards good breath on a Gospel or Soul song."]]:
 		var b := UI.button("%s  -  %s" % [String(arr[0]), String(arr[1])], "primary" if String(arr[0]) == "Band" else "secondary", 60, 22)
 		b.pressed.connect(func():
 			close_modal()
 			_open_emotion(ev, song_id, String(arr[0])))
 		body.add_child(b)
 	open_modal("Set the Stage", body, [{"text": Loc.t("cancel"), "variant": "ghost"}], {"body_height": 540})
-
 
 func _open_emotion(ev: Dictionary, song_id: String, arrangement: String) -> void:
 	var s := SongLibrary.get_song(song_id)
@@ -466,17 +445,15 @@ func _open_emotion(ev: Dictionary, song_id: String, arrangement: String) -> void
 	for e in emos:
 		var b := UI.button("%s  -  %s" % [String(e[1]), String(e[2])], "primary" if String(e[0]) == "confident" else "secondary", 62, 23)
 		b.pressed.connect(func():
-			close_modal()
-			_launch_performance(ev, song_id, arrangement, String(e[0])))
+			ExpansionUI.open_stage_plan(self, ev, song_id, arrangement, String(e[0])))
 		body.add_child(b)
 	open_modal("Set the Emotion", body, [{"text": Loc.t("cancel"), "variant": "ghost"}], {"body_height": 360})
 
-
 func _launch_performance(ev: Dictionary, song_id: String, arrangement: String, emotion: String) -> void:
 	pending_event = ev
+	ExpansionUI.trigger("performance_started")
 	Audio.play_sfx("vote")
 	show_screen("performance", {"event": ev, "song_id": song_id, "arrangement": arrangement, "emotion": emotion})
-
 
 func complete_performance(perf: Dictionary) -> void:
 	if game == null or pending_event.is_empty():
@@ -506,6 +483,7 @@ func complete_performance(perf: Dictionary) -> void:
 		gs.season.completed.append(ev.id)
 	pending_result = res
 	save_auto()
+	ExpansionUI.trigger("performance_done")
 	if bool(res.get("player_out", false)) or bool(res.get("player_eliminated", false)):
 		Audio.play_sfx("fail")
 	elif bool(res.get("player_won", false)) or bool(res.get("passed", false)) or bool(res.get("player_survived", false)):
@@ -513,7 +491,6 @@ func complete_performance(perf: Dictionary) -> void:
 	else:
 		Audio.play_sfx("good")
 	show_screen("result")
-
 
 func complete_singoff(perf: Dictionary) -> void:
 	if game == null or pending_event.is_empty():
@@ -528,7 +505,6 @@ func complete_singoff(perf: Dictionary) -> void:
 	save_auto()
 	Audio.play_sfx("fail" if bool(res.get("player_eliminated", false)) else "success")
 	show_screen("result")
-
 
 func _open_results_preview(ev: Dictionary) -> void:
 	var gs: GameState = game
@@ -568,12 +544,10 @@ func _open_results_preview(ev: Dictionary) -> void:
 		btns.append({"text": "Reveal the Results", "variant": "primary", "cb": func(): _reveal_results(ev)})
 	open_modal("Results Night", body, btns, {"body_height": 560})
 
-
 func headline_border(c: Color) -> Color:
 	if c.a < 0.2:
 		return c
 	return Color(c.r, c.g, c.b, 0.35)
-
 
 func _reveal_results(ev: Dictionary) -> void:
 	var gs: GameState = game
@@ -585,11 +559,9 @@ func _reveal_results(ev: Dictionary) -> void:
 	Audio.play_sfx("fail" if bool(res.get("player_eliminated", false)) else "success")
 	show_screen("result")
 
-
 func _start_singoff(ev: Dictionary) -> void:
 	var gs: GameState = game
 	pending_event = ev
-	# Pick the songbook song that fits the player's voice and genre best.
 	var best_id := String(gs.season.song_ids[0])
 	var best_val := -1.0
 	for sid in gs.season.song_ids:
@@ -616,12 +588,10 @@ func _start_singoff(ev: Dictionary) -> void:
 		{"text": "Step Up to the Mic", "variant": "pink", "cb": func(): _launch_singoff(ev, best_id, "Stripped", emo)},
 	], {"body_height": 230})
 
-
 func _launch_singoff(ev: Dictionary, song_id: String, arrangement: String, emotion: String) -> void:
 	pending_event = ev
 	Audio.play_sfx("vote")
 	show_screen("performance", {"event": ev, "song_id": song_id, "arrangement": arrangement, "emotion": emotion, "singoff": true})
-
 
 func finish_event_flow() -> void:
 	if game == null:
@@ -648,7 +618,6 @@ func finish_event_flow() -> void:
 	save_auto()
 	show_screen("home")
 	toast("Day %d. %s" % [gs.day, "Next up: " + _next_event_name()])
-
 
 func _next_event_name() -> String:
 	var nxt := Calendar.next_event(game.season.schedule, game.season.completed, game.day)
