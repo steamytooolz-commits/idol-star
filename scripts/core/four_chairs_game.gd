@@ -623,7 +623,21 @@ func _coach_of(artist: Dictionary) -> String:
 	return String(coaches[int(artist.team)].name) if int(artist.team) >= 0 else "Free agent"
 
 
-func run_playoffs() -> Dictionary:
+func _boost_for(a: Dictionary, boost: Dictionary) -> float:
+	# The stage performance minigame adds a bounded bonus to the player's artist.
+	if boost.is_empty() or String(boost.get("artist_id", "")) != String(a.get("id", "")):
+		return 0.0
+	return clampf(float(boost.get("bonus", 0.0)), -8.0, 10.0)
+
+
+func player_alive_ids() -> Array:
+	var out: Array = []
+	for a in team_of(0):
+		out.append(String(a.id))
+	return out
+
+
+func run_playoffs(player_boost: Dictionary = {}) -> Dictionary:
 	if stage != "playoffs_intro":
 		return {"ok": false, "msg": "Live playoffs are not ready."}
 	var rng := _rng("playoffs")
@@ -635,7 +649,7 @@ func run_playoffs() -> Dictionary:
 	var sum_raw := 0.0
 	var sum_perf := 0.0
 	for a in alive:
-		var perf := _live_score(a, rng)
+		var perf := _live_score(a, rng, _boost_for(a, player_boost))
 		var raw := _public_raw(a, perf)
 		perf_map[a.id] = perf
 		raw_map[a.id] = raw
@@ -756,7 +770,7 @@ func instant_save_options() -> Array:
 	return out
 
 
-func resolve_instant_save() -> Dictionary:
+func resolve_instant_save(player_boost: Dictionary = {}) -> Dictionary:
 	if stage != "instant_save":
 		return {"ok": false, "msg": "The instant save is not open."}
 	var rng := _rng("instant_save")
@@ -764,7 +778,7 @@ func resolve_instant_save() -> Dictionary:
 	var sum_raw := 0.0
 	for id in instant_candidates:
 		var a: Dictionary = artists[id]
-		var perf := _live_score(a, rng, 2.0)
+		var perf := _live_score(a, rng, 2.0 + _boost_for(a, player_boost))
 		var raw := _public_raw(a, perf, 1.12)
 		sum_raw += raw
 		table.append({"id": id, "name": a.name, "coach": _coach_of(a), "raw": raw, "perf": perf})
@@ -788,7 +802,7 @@ func resolve_instant_save() -> Dictionary:
 	return {"ok": true, "msg": "Instant Save winner: %s" % String(artists[winner_id].name), "winner": artists[winner_id], "table": table}
 
 
-func run_finale() -> Dictionary:
+func run_finale(player_boost: Dictionary = {}) -> Dictionary:
 	if stage != "finale_intro":
 		return {"ok": false, "msg": "The finale is not ready."}
 	var rng := _rng("finale")
@@ -803,7 +817,7 @@ func run_finale() -> Dictionary:
 	var sum_raw := 0.0
 	for id in ids:
 		var a: Dictionary = artists[id]
-		var perf := _live_score(a, rng, 4.0)
+		var perf := _live_score(a, rng, 4.0 + _boost_for(a, player_boost))
 		var raw := _public_raw(a, perf, 1.15)
 		raw_map[id] = raw
 		perf_map[id] = perf
