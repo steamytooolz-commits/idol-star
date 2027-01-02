@@ -153,6 +153,7 @@ static func end_day(state: GameState, skipped: bool = false) -> void:
 	state.day += 1
 	state.daily = state.new_daily(state.day)
 	Relationships.tick(state)
+	NPCAgent.daily_tick(state)
 	PhoneApp.tick(state)
 	DayEvents.tick(state)
 	DLCGame.tick(state)
