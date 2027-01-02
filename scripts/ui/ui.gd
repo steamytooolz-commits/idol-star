@@ -15,10 +15,15 @@ const CYAN := Color(0.278, 0.843, 0.910, 1.0)
 const GREEN := Color(0.239, 0.863, 0.592, 1.0)
 const RED := Color(1.0, 0.369, 0.424, 1.0)
 const PURPLE := Color(0.545, 0.361, 0.965, 1.0)
+const CAMERA_COLOR := Color(0.96, 0.85, 0.4, 1.0)
 const TEXT := Color(0.961, 0.945, 0.910, 1.0)
 const MUTED := Color(0.635, 0.655, 0.741, 1.0)
 const DIM := Color(0.451, 0.475, 0.573, 1.0)
 const INK := Color(0.043, 0.051, 0.102, 1.0)
+# Touch targets: the 720-wide base viewport maps to about 400 dp on a phone,
+# so 1 dp is about 1.8 viewport pixels. 48 dp = 87 px minimum.
+const TOUCH_MIN := 87.0
+static var safe_inset := Vector4.ZERO
 
 
 static func fs(n: int) -> int:
@@ -74,13 +79,61 @@ static func rich(text: String, size: int = 23, color: Color = TEXT) -> RichTextL
 	return r
 
 
+static func touch_min_height(min_h: float = 0.0) -> int:
+	return int(round(maxf(min_h, TOUCH_MIN) * maxf(1.0, scale * 0.85)))
+
+
+static func _autoload(node_name: String) -> Node:
+	var loop := Engine.get_main_loop()
+	if loop is SceneTree:
+		return (loop as SceneTree).root.get_node_or_null(node_name)
+	return null
+
+
+static func _tr(key: String) -> String:
+	var loc := _autoload("Loc")
+	if loc != null:
+		return String(loc.call("t", key))
+	return key
+
+
+static func setting(key: String, fallback: Variant = null) -> Variant:
+	# Autoload-safe settings read (works in headless test scripts too).
+	var loc := _autoload("Loc")
+	if loc != null:
+		return loc.get("settings").get(key, fallback)
+	return fallback
+
+
+static func _store_setting(key: String, value: Variant) -> void:
+	var loc := _autoload("Loc")
+	if loc != null:
+		loc.get("settings")[key] = value
+		loc.call("save_settings")
+
+
+static func _sfx(sound: String) -> void:
+	var au := _autoload("Audio")
+	if au != null:
+		au.call("play_sfx", sound)
+
+
+static func haptics_on() -> bool:
+	return bool(setting("haptics", true))
+
+
+static func haptic(ms: int = 12) -> void:
+	if haptics_on():
+		Input.vibrate_handheld(ms)
+
+
 static func button(text: String, variant: String = "primary", min_h: int = 58, font_size: int = 24) -> Button:
-	var b := Button.new()
+	var b := UIButton.new()
 	b.text = text
 	b.focus_mode = Control.FOCUS_NONE
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.add_theme_font_size_override("font_size", fs(font_size))
-	b.custom_minimum_size = Vector2(0, int(float(min_h) * maxf(1.0, scale * 0.95)))
+	b.custom_minimum_size = Vector2(0, touch_min_height(float(min_h)))
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var bg := GOLD
 	var fg := INK
@@ -149,7 +202,7 @@ static func option(items: Array, selected: int = 0) -> OptionButton:
 	o.add_theme_stylebox_override("hover", style(SURFACE3, 14, SURFACE3, 1, 16, 12))
 	o.add_theme_stylebox_override("pressed", style(SURFACE3, 14, GOLD, 1, 16, 12))
 	o.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
-	o.custom_minimum_size = Vector2(0, int(60.0 * maxf(1.0, scale * 0.95)))
+	o.custom_minimum_size = Vector2(0, touch_min_height(60.0))
 	o.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	for it in items:
 		o.add_item(String(it))
@@ -290,8 +343,9 @@ static func scaffold(app: Node, title: String, back_target: String = "", active_
 	var header := hbox(8)
 	outer.add_child(header)
 	if back_target != "":
-		var back := small_button(Loc.t("back"), "ghost")
-		back.custom_minimum_size.x = fs(86)
+		var back := small_button(_tr("back"), "ghost")
+		back.custom_minimum_size.x = fs(100)
+		back.custom_minimum_size.y = touch_min_height()
 		back.pressed.connect(func(): app.show_screen(back_target))
 		header.add_child(back)
 	var title_box := vbox(0)
@@ -321,17 +375,23 @@ static func _bottom_nav(app: Node, active: String) -> HBoxContainer:
 	nav.size_flags_vertical = Control.SIZE_SHRINK_END
 	var items := [["home", "home"], ["calendar", "calendar"], ["world", "world"], ["career", "career"]]
 	for it in items:
-		var b := button(Loc.t(it[1]), "primary" if it[0] == active else "secondary", 56, 20)
+		var b := button(_tr(String(it[1])), "primary" if it[0] == active else "secondary", 56, 20)
 		b.pressed.connect(func(): app.show_screen(String(it[0])))
 		nav.add_child(b)
 	return nav
+
+
+static func _apply_audio_settings() -> void:
+	var au := _autoload("Audio")
+	if au != null:
+		au.call("apply_settings")
 
 
 static func slider_row(title_text: String, key: String) -> VBoxContainer:
 	var v := vbox(4)
 	var h := hbox(8)
 	h.add_child(label(title_text, 22, MUTED, false))
-	var val := label("%d%%" % int(round(float(Loc.settings.get(key, 0.5)) * 100.0)), 22, GOLD, false, HORIZONTAL_ALIGNMENT_RIGHT)
+	var val := label("%d%%" % int(round(float(setting(key, 0.5)) * 100.0)), 22, GOLD, false, HORIZONTAL_ALIGNMENT_RIGHT)
 	val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(val)
 	v.add_child(h)
@@ -339,18 +399,17 @@ static func slider_row(title_text: String, key: String) -> VBoxContainer:
 	s.min_value = 0.0
 	s.max_value = 1.0
 	s.step = 0.05
-	s.value = float(Loc.settings.get(key, 0.5))
-	s.custom_minimum_size = Vector2(0, int(44.0 * scale))
+	s.value = float(setting(key, 0.5))
+	s.custom_minimum_size = Vector2(0, touch_min_height(72.0))
 	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.add_theme_stylebox_override("slider", style(Color(0.05, 0.06, 0.12, 0.9), 4, Color(0, 0, 0, 0), 0, 0, 4))
 	s.add_theme_stylebox_override("grabber_area", style(GOLD, 4, Color(0, 0, 0, 0), 0, 0, 4))
 	s.add_theme_stylebox_override("grabber_area_highlight", style(GOLD.lightened(0.15), 4, Color(0, 0, 0, 0), 0, 0, 4))
 	s.value_changed.connect(func(x: float):
-		Loc.settings[key] = x
+		_store_setting(key, x)
 		val.text = "%d%%" % int(round(x * 100.0))
-		Loc.save_settings()
-		Audio.apply_settings())
-	s.drag_ended.connect(func(_changed: bool): Audio.play_sfx("click"))
+		_apply_audio_settings())
+	s.drag_ended.connect(func(_changed: bool): _sfx("click"))
 	v.add_child(s)
 	return v
 
