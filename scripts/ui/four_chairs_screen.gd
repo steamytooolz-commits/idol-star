@@ -1,6 +1,6 @@
 extends Control
 ## Four Chairs side mode screen: the player coaches a team through blind auditions,
-## battles and steals, knockouts, live playoffs, an instant save and the finale.
+battles and steals, knockouts, live playoffs, an instant save and the finale.
 
 var app: Node
 var args: Dictionary = {}
@@ -278,9 +278,16 @@ func _build_playoffs_intro(c: VBoxContainer) -> void:
 	v.add_child(UI.label("LIVE PLAYOFFS", 25, UI.GOLD, false))
 	v.add_child(UI.label("Every remaining artist performs. 60%% public vote, 40%% performance decides the live playoff table. The top group goes straight through. Each coach saves one artist. Then the public instant save adds one more finalist.", 21, UI.MUTED))
 	c.add_child(card)
-	var b := UI.button("Run Live Playoffs", "primary", 64, 26)
+	var my_ids := game.player_alive_ids()
+	var lead_id := String(my_ids[0]) if not my_ids.is_empty() else ""
+	if lead_id != "":
+		c.add_child(UI.label("Your artist %s will sing on the stage pitch lane. A strong show lifts their live playoff score." % String(game.artists[lead_id].name), 19, UI.CYAN, true))
+	var b := UI.button(("Sing Live Playoffs with %s" % String(game.artists[lead_id].name)) if lead_id != "" else "Run Live Playoffs", "primary", 64, 26)
 	b.pressed.connect(func():
 		Audio.play_sfx("click")
+		if lead_id != "":
+			_launch_fc_sing("playoffs", lead_id)
+			return
 		var r := game.run_playoffs()
 		if bool(r.ok):
 			app.toast("Live playoffs complete. %s" % ("You have a coach save to make." if bool(r.need_save) else "Coach saves are locked."))
@@ -314,14 +321,36 @@ func _build_playoff_save(c: VBoxContainer) -> void:
 	c.add_child(none)
 
 
+func _fc_song_for(a: Dictionary) -> String:
+	for s in SongLibrary.ALL:
+		if String(s.genre) == String(a.get("genre", "")) and String(s.id) != "coronation":
+			return String(s.id)
+	return "coronation"
+
+
+func _launch_fc_sing(mode: String, artist_id: String) -> void:
+	var a: Dictionary = game.artists.get(artist_id, {})
+	app.show_screen("performance", {"fc_mode": mode, "artist_id": artist_id, "song_id": _fc_song_for(a), "arrangement": "Band", "emotion": "confident"})
+
+
 func _build_instant_save(c: VBoxContainer) -> void:
 	c.add_child(UI.section("Instant Save", "These artists sing again. The public vote saves ONE of them for the finale."))
 	var opts := game.instant_save_options()
 	for a in opts:
 		c.add_child(_artist_card(a, Color(UI.CYAN.r, UI.CYAN.g, UI.CYAN.b, 0.25)))
-	var b := UI.button("Call the Instant Save Vote", "pink", 64, 26)
+	var my_save_id := ""
+	for a2 in opts:
+		if int(a2.get("team", -1)) == 0:
+			my_save_id = String(a2.id)
+			break
+	if my_save_id != "":
+		c.add_child(UI.label("%s sings for the save on the stage pitch lane." % String(game.artists[my_save_id].name), 19, UI.CYAN, true))
+	var b := UI.button(("Sing for the Save with %s" % String(game.artists[my_save_id].name)) if my_save_id != "" else "Call the Instant Save Vote", "pink", 64, 26)
 	b.pressed.connect(func():
 		Audio.play_sfx("vote")
+		if my_save_id != "":
+			_launch_fc_sing("instant_save", my_save_id)
+			return
 		var r := game.resolve_instant_save()
 		app.toast(String(r.msg))
 		_finish_action())
@@ -331,9 +360,19 @@ func _build_instant_save(c: VBoxContainer) -> void:
 func _build_finale_intro(c: VBoxContainer) -> void:
 	c.add_child(UI.section("Grand Finale", "The finalists sing one last time. The public vote decides the champion."))
 	c.add_child(UI.label("Finalists: %s" % ", ".join(game._names_for(game.finalists)), 22, UI.CYAN))
-	var b := UI.button("Run the Finale", "primary", 66, 27)
+	var my_finalist := ""
+	for fid in game.finalists:
+		if game.artists.has(fid) and int(game.artists[fid].team) == 0:
+			my_finalist = String(fid)
+			break
+	if my_finalist != "":
+		c.add_child(UI.label("Your finalist %s sings on the stage pitch lane. A big moment can swing the finale." % String(game.artists[my_finalist].name), 19, UI.CYAN, true))
+	var b := UI.button(("Sing the Finale with %s" % String(game.artists[my_finalist].name)) if my_finalist != "" else "Run the Finale", "primary", 66, 27)
 	b.pressed.connect(func():
 		Audio.play_sfx("success")
+		if my_finalist != "":
+			_launch_fc_sing("finale", my_finalist)
+			return
 		var r := game.run_finale()
 		app.toast(String(r.msg))
 		_finish_action())
