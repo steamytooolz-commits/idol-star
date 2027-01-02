@@ -38,6 +38,28 @@ func _ready() -> void:
 	c.add_child(cont)
 
 
+func _perf_details(perf: Dictionary) -> VBoxContainer:
+	# Clean breakdown of the stage minigame: pitch, timing, breath, crowd, stage.
+	var v := UI.vbox(5)
+	var comp: Dictionary = perf.get("breakdown", {})
+	if comp.is_empty():
+		comp = {"pitch": perf.get("pitch", 0.0), "timing": perf.get("timing", 0.0), "breath": perf.get("breath", 0.0), "crowd": perf.get("crowd", perf.get("dance", 0.0)), "stage": perf.get("stage", perf.get("dance", 0.0))}
+	var cols := {"pitch": UI.GOLD, "timing": UI.PURPLE, "breath": UI.CYAN, "crowd": UI.PINK, "stage": UI.GREEN}
+	for k in PitchGame.DIMS:
+		var val := clampf(float(comp.get(k, 0.0)), 0.0, 1.0) * 100.0
+		v.add_child(UI.bar(String(PitchGame.DIM_LABELS[k]), val, 100.0, cols[k], "%d%%" % int(round(val))))
+	var mg: Dictionary = perf.get("minigame", {})
+	if not mg.is_empty():
+		v.add_child(UI.label("Combo x%d  |  Max multiplier x%.1f  |  Sweet spots %d/%d  |  Round: %s" % [int(mg.get("combo_max", 0)), float(mg.get("max_multiplier", 1.0)), int(mg.get("sweet_hits", 0)), int(mg.get("sweet_total", 0)), String(mg.get("round", "")).replace("_", " ")], 19, UI.CYAN, true))
+		var mods: Array = mg.get("mods", [])
+		if not mods.is_empty():
+			v.add_child(UI.label("Stage plan on the chart: " + " | ".join(mods), 17, UI.DIM, true))
+	var notes: Array = perf.get("stage_notes", [])
+	if not notes.is_empty():
+		v.add_child(UI.label("Stage plan bonus %+.1f" % float(perf.get("stage_bonus", 0.0)), 18, UI.GREEN if float(perf.get("stage_bonus", 0.0)) >= 0.0 else UI.PINK))
+	return v
+
+
 func _judge_evals_box(evals: Array) -> VBoxContainer:
 	var v := UI.vbox(8)
 	for e in evals:
@@ -118,7 +140,8 @@ func _build_audition(c: VBoxContainer) -> void:
 	var pv := UI.vbox(5)
 	p.add_child(pv)
 	pv.add_child(UI.label("Your performance: %d / 100  -  %s" % [int(round(float(perf.get("total", 0.0)))), PerformanceLogic.verdict_label(float(perf.get("total", 0.0)))], 26, UI.GOLD, false))
-	pv.add_child(UI.label("Pitch %d%%  |  Timing %d%%  |  Breath %d%%  |  Dance %d%%  |  Emotion %d%%" % [int(round(float(perf.get("pitch", 0.0)) * 100.0)), int(round(float(perf.get("timing", 0.0)) * 100.0)), int(round(float(perf.get("breath", 0.0)) * 100.0)), int(round(float(perf.get("dance", 0.0)) * 100.0)), int(round(float(perf.get("emotion", 0.0)) * 100.0))], 20, UI.MUTED))
+	pv.add_child(UI.label("Pitch %d%%  |  Timing %d%%  |  Breath %d%%  |  Crowd %d%%  |  Stage %d%%  |  Emotion %d%%" % [int(round(float(perf.get("pitch", 0.0)) * 100.0)), int(round(float(perf.get("timing", 0.0)) * 100.0)), int(round(float(perf.get("breath", 0.0)) * 100.0)), int(round(float(perf.get("crowd", 0.0)) * 100.0)), int(round(float(perf.get("stage", 0.0)) * 100.0)), int(round(float(perf.get("emotion", 0.0)) * 100.0))], 20, UI.MUTED))
+	pv.add_child(_perf_details(perf))
 	c.add_child(p)
 	c.add_child(UI.section("What the panel said"))
 	c.add_child(_judge_evals_box(_res.get("judge_evals", [])))
@@ -173,6 +196,7 @@ func _build_live_night(c: VBoxContainer) -> void:
 	v.add_child(UI.label("THAT WAS YOUR SHOW", 22, UI.GOLD, false))
 	v.add_child(UI.label("Stage score %d / 100  -  %s" % [int(round(float(perf.get("total", 0.0)))), PerformanceLogic.verdict_label(float(perf.get("total", 0.0)))], 28, UI.TEXT, false))
 	v.add_child(UI.label("You earned %s fans from that performance." % Util.compact(float(SeasonFlow._fan_gain(int(SeasonFlow.FAN_BASE.get(String(_ev.get("kind", "live")), 1500)), float(perf.get("total", 0.0))))), 21, UI.MUTED))
+	v.add_child(_perf_details(perf))
 	c.add_child(card)
 	c.add_child(UI.section("Judges on your performance"))
 	c.add_child(_judge_evals_box(_res.get("player_evals", [])))
@@ -240,6 +264,7 @@ func _build_finale(c: VBoxContainer) -> void:
 	c.add_child(banner)
 	var perf: Dictionary = _res.get("player_perf", {})
 	c.add_child(UI.label("Coronation song score: %d / 100  -  %s  |  Final judges' average %.1f / 10" % [int(round(float(perf.get("total", 0.0)))), PerformanceLogic.verdict_label(float(perf.get("total", 0.0))), float(_res.get("player_judge_10", 0.0))], 22, UI.GOLD))
+	c.add_child(_perf_details(perf))
 	c.add_child(UI.section("Final countdown", "Final placing uses 65% public vote and 35% judges' combined score across both finale nights."))
 	c.add_child(_table_box(_res.get("table", [])))
 	c.add_child(UI.section("Judges on your coronation song"))
