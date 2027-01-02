@@ -13,6 +13,7 @@ func _initialize() -> void:
 		preload("res://tests/test_career.gd"),
 		preload("res://tests/test_expansion_a.gd"),
 		preload("res://tests/test_expansion_b.gd"),
+		preload("res://tests/test_upgrade.gd"),
 	]
 	for suite in suites:
 		var inst = suite.new()

@@ -64,27 +64,113 @@ func _run(main: Control) -> void:
 	await process_frame
 	await process_frame
 	var ps = main._screen
-	ps._song_time = 1.0
+	# Touch hitbox / gesture checks on the rebuilt pitch-lane minigame, driven
+	# through the real stage input handler with screen touch and drag events.
+	ps.set_time_for_test(1.0)
 	ps._process(0.016)
-	ps._tap_lane(0)
-	ps._set_hold(true)
-	ps._set_hold(false)
-	var notes_total: int = ps._tl.notes.size()
-	var breath_total := 0
-	var dance_total := 0
-	for evt in ps._tl.events:
-		if String(evt.type) == "breath":
-			breath_total += 1
-		elif String(evt.type) == "dance":
-			dance_total += evt.dirs.size()
-	ps._metrics = {"pitch_hits": notes_total, "pitch_total": notes_total, "timing_points": float(notes_total), "combo_max": notes_total, "breath_good": breath_total, "breath_total": breath_total, "dance_hits": dance_total, "dance_total": dance_total, "emotion_match": true, "emotion_choice": "confident"}
-	for evt2 in ps._tl.events:
-		evt2["done"] = true
-		if String(evt2.type) == "dance":
-			evt2["started"] = true
-	for nt in ps._tl.notes:
-		nt["done"] = true
-	ps._song_time = float(ps._tl.duration) + 0.1
+	print("SMOKE perf layout stage=", ps._stage.size, " beat_btn_h=", int(ps._beat_btn.custom_minimum_size.y), " lane_top=", ps._stage.lane_top)
+	var cam_t := -1.0
+	var dance_t := -1.0
+	for c in ps._chart.cues:
+		if String(c.type) == "camera" and cam_t < 0.0:
+			cam_t = float(c.t)
+		if String(c.type) == "dance" and dance_t < 0.0:
+			dance_t = float(c.t)
+	var beat_t := float(ps._chart.beats[0].t) if not ps._chart.beats.is_empty() else 1.0
+	# Rhythm beat hitbox: tap on the beat marker time scores timing.
+	ps.set_time_for_test(beat_t)
+	ps._tap_beat()
+	var timing_after_beat := float(ps._run.timing_points)
+	# Drag in the pitch lane through a real InputEventScreenDrag.
+	ps.set_time_for_test(float(ps._chart.notes[0].t) + 0.05 if not ps._chart.notes.is_empty() else 1.0)
+	var touch := InputEventScreenTouch.new()
+	touch.index = 0
+	touch.pressed = true
+	touch.position = Vector2(140.0, ps._stage.pitch_y(0.4))
+	ps._on_stage_input(touch)
+	var drag := InputEventScreenDrag.new()
+	drag.index = 0
+	drag.position = Vector2(140.0, ps._stage.pitch_y(0.8))
+	ps._on_stage_input(drag)
+	var pitch_from_drag: float = ps._finger_pitch
+	var release := InputEventScreenTouch.new()
+	release.index = 0
+	release.pressed = false
+	release.position = drag.position
+	ps._on_stage_input(release)
+	# Swipe up = camera cue, double tap = dance cue.
+	ps._last_tap_usec = -1000000
+	if cam_t > 0.0:
+		ps.set_time_for_test(cam_t)
+		var down := InputEventScreenTouch.new()
+		down.index = 0
+		down.pressed = true
+		down.position = Vector2(140.0, ps._stage.pitch_y(0.5))
+		ps._on_stage_input(down)
+		var up_drag := InputEventScreenDrag.new()
+		up_drag.index = 0
+		up_drag.position = Vector2(140.0, ps._stage.pitch_y(0.5) - 90.0)
+		ps._on_stage_input(up_drag)
+		var up := InputEventScreenTouch.new()
+		up.index = 0
+		up.pressed = false
+		up.position = up_drag.position
+		ps._on_stage_input(up)
+	var hits_after_swipe := int(ps._run.stage_hits)
+	ps._last_tap_usec = -1000000
+	if dance_t > 0.0:
+		ps.set_time_for_test(dance_t)
+		for k in range(2):
+			var dtap := InputEventScreenTouch.new()
+			dtap.index = 0
+			dtap.pressed = true
+			dtap.position = Vector2(160.0, ps._stage.pitch_y(0.6))
+			ps._on_stage_input(dtap)
+			var tup := InputEventScreenTouch.new()
+			tup.index = 0
+			tup.pressed = false
+			tup.position = dtap.position
+			ps._on_stage_input(tup)
+	print("SMOKE perf beat_pts=", timing_after_beat, " drag_pitch=", snappedf(pitch_from_drag, 0.01), " swipe_hit=", hits_after_swipe, " double_tap_cues=", int(ps._run.stage_hits) - hits_after_swipe)
+	ps._set_breath(true)
+	ps._set_breath(false)
+	ps._big_btn_held = true
+	ps._process(0.016)
+	ps._big_btn_held = false
+	# Fast-forward with a clean run state so the result screen path is checked.
+	ps._run = PitchGame.new_run(ps._chart)
+	for c in ps._chart.cues:
+		c["done"] = true
+	for b in ps._chart.beats:
+		b["done"] = true
+	for br in ps._chart.breaths:
+		br["evaluated"] = true
+		br["done"] = true
+		br["good"] = true
+	for s in ps._chart.specials:
+		s["done"] = true
+		s["hit"] = true
+	for nt in ps._chart.notes:
+		nt["scored"] = true
+		nt["hit"] = true
+		nt["avg"] = 0.9
+	ps._run.pitch_hits = ps._chart.notes.size()
+	ps._run.pitch_total = ps._chart.notes.size()
+	ps._run.pitch_sum = 30.0
+	ps._run.pitch_time = 33.0
+	ps._run.timing_points = float(ps._chart.beats.size())
+	ps._run.timing_hits = ps._chart.beats.size()
+	ps._run.timing_total = ps._chart.beats.size()
+	ps._run.combo_max = 20
+	ps._run.combo = 5
+	ps._run.breath_good = ps._chart.breaths.size()
+	ps._run.breath_total = ps._chart.breaths.size()
+	ps._run.stage_hits = ps._chart.cues.size()
+	ps._run.sweet_hits = ps._chart.specials.size()
+	ps._run.crowd = 85.0
+	ps._run.crowd_sum = 850.0
+	ps._run.crowd_time = 10.0
+	ps.set_time_for_test(float(ps._duration) + 0.2)
 	ps._process(0.016)
 	await process_frame
 	await process_frame
@@ -150,7 +236,7 @@ func _run(main: Control) -> void:
 		fc.choose_battle_steal("")
 		main.refresh_current()
 		await process_frame
-		fc.enter_knockouts()
+	fc.enter_knockouts()
 	main.refresh_current()
 	await process_frame
 	guard = 0
@@ -188,6 +274,22 @@ func _run(main: Control) -> void:
 	main._screen._open_actions(gs2, String(PhoneApp.contacts(gs2)[0].id))
 	await process_frame
 	main.close_modal()
+	# Settings: performance toggles, debug view and swipe-back / loading helpers.
+	main.show_screen("settings")
+	await process_frame
+	await process_frame
+	main._screen._open_agent_debug()
+	await process_frame
+	main.close_modal()
+	print("SMOKE settings debug ok, back map has settings=", main.BACK_MAP.has("settings"), " touch_min=", UI.touch_min_height())
+	main.show_screen("settings")
+	await process_frame
+	main.go_back()
+	await process_frame
+	print("SMOKE go_back screen=", main.current_screen)
+	main.show_loading("Saving your progress...")
+	await process_frame
+	main.hide_loading()
 	print("SMOKE expansion screens ok")
 	DLC.revoke("rewards")
 	DLC.revoke("world_tour")
