@@ -31,6 +31,13 @@ var _modal_layer: CanvasLayer
 var _toast_layer: CanvasLayer
 var _screen: Control = null
 var _toast_panel: Control = null
+var _loading_layer: CanvasLayer = null
+var _save_slow := false
+var _save_busy := false
+var _back_tracking := false
+var _back_start := Vector2.ZERO
+var _back_usec := 0
+const BACK_MAP := {"create": "title", "saves": "title", "settings": "title", "help": "settings", "phone": "home", "people": "home", "store": "home", "studio": "home", "career": "home", "world": "home", "calendar": "home", "four_chairs": "title"}
 
 func _ready() -> void:
 	UI.full_rect(self)
@@ -43,6 +50,7 @@ func _ready() -> void:
 	UI.full_rect(_screen_root)
 	_screen_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_screen_root)
+	_apply_safe_area()
 	_modal_layer = CanvasLayer.new()
 	_modal_layer.layer = 20
 	add_child(_modal_layer)
@@ -91,9 +99,9 @@ func toast(text: String) -> void:
 	var margin := MarginContainer.new()
 	UI.full_rect(margin)
 	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	margin.add_theme_constant_override("margin_left", 16)
-	margin.add_theme_constant_override("margin_right", 16)
-	margin.add_theme_constant_override("margin_bottom", 16)
+	margin.add_theme_constant_override("margin_left", 16 + int(UI.safe_inset.x))
+	margin.add_theme_constant_override("margin_right", 16 + int(UI.safe_inset.z))
+	margin.add_theme_constant_override("margin_bottom", 16 + int(UI.safe_inset.w))
 	root.add_child(margin)
 	var v := UI.vbox(0)
 	v.alignment = BoxContainer.ALIGNMENT_END
@@ -109,6 +117,141 @@ func toast(text: String) -> void:
 	_toast_panel = root
 	var timer := get_tree().create_timer(2.6)
 	timer.timeout.connect(_clear_toast.bind(root))
+
+func _apply_safe_area() -> void:
+	# Keep every screen inside the notch and rounded-corner safe area.
+	if not OS.has_feature("mobile"):
+		UI.safe_inset = Vector4.ZERO
+		return
+	var win := DisplayServer.window_get_size()
+	if win.x <= 0 or win.y <= 0:
+		return
+	var safe := DisplayServer.get_display_safe_area()
+	var vp := get_viewport().get_visible_rect().size
+	var sx := vp.x / float(win.x)
+	var sy := vp.y / float(win.y)
+	var l := clampf(float(safe.position.x), 0.0, float(win.x)) * sx
+	var t := clampf(float(safe.position.y), 0.0, float(win.y)) * sy
+	var r := clampf(float(win.x - safe.end.x), 0.0, float(win.x)) * sx
+	var b := clampf(float(win.y - safe.end.y), 0.0, float(win.y)) * sy
+	if l + r > vp.x * 0.45 or t + b > vp.y * 0.45:
+		l = 0.0
+		t = 0.0
+		r = 0.0
+		b = 0.0
+	UI.safe_inset = Vector4(l, t, r, b)
+	_screen_root.offset_left = l
+	_screen_root.offset_top = t
+	_screen_root.offset_right = -r
+	_screen_root.offset_bottom = -b
+
+func show_loading(text: String = "Loading...") -> void:
+	hide_loading()
+	_loading_layer = CanvasLayer.new()
+	_loading_layer.layer = 40
+	add_child(_loading_layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0.01, 0.012, 0.03, 0.8)
+	UI.full_rect(dim)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	_loading_layer.add_child(dim)
+	var center := CenterContainer.new()
+	UI.full_rect(center)
+	_loading_layer.add_child(center)
+	var p := UI.panel(UI.SURFACE, 20, Color(UI.GOLD.r, UI.GOLD.g, UI.GOLD.b, 0.45), 1, 20, 16)
+	p.custom_minimum_size.x = int(280 * maxf(1.0, UI.scale * 0.9))
+	center.add_child(p)
+	var v := UI.vbox(8)
+	p.add_child(v)
+	v.add_child(UI.label(text, 22, UI.TEXT, true, HORIZONTAL_ALIGNMENT_CENTER))
+	var bar := ProgressBar.new()
+	bar.show_percentage = false
+	bar.max_value = 1.0
+	bar.indeterminate = true
+	bar.custom_minimum_size = Vector2(0, 10)
+	bar.add_theme_stylebox_override("background", UI.style(Color(0.04, 0.05, 0.1, 0.9), 4, Color(0, 0, 0, 0), 0, 0, 0))
+	bar.add_theme_stylebox_override("fill", UI.style(UI.GOLD, 4, Color(0, 0, 0, 0), 0, 0, 0))
+	v.add_child(bar)
+
+func hide_loading() -> void:
+	if _loading_layer != null and is_instance_valid(_loading_layer):
+		_loading_layer.queue_free()
+	_loading_layer = null
+
+func load_game_with_loading(slot: int, autosave_only: bool = false) -> void:
+	show_loading("Loading your save...")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var st: GameState = SaveManager.load_autosave() if autosave_only else SaveManager.load_slot(slot)
+	hide_loading()
+	if st == null:
+		toast("That save could not be read." if not autosave_only else "Autosave could not be read.")
+		return
+	game = st
+	show_screen("home")
+	if autosave_only:
+		toast("Autosave loaded.")
+	else:
+		toast("Loaded %s (Season %d, Day %d)." % [st.player.name, int(st.season.number), st.day])
+
+func continue_game_with_loading() -> void:
+	show_loading("Loading your save...")
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var st: GameState = SaveManager.latest_state()
+	hide_loading()
+	if st == null:
+		toast("No saved game could be loaded.")
+		return
+	game = st
+	show_screen("home")
+	toast("Welcome back, %s." % st.player.name)
+
+func _input(event: InputEvent) -> void:
+	# Swipe in from the left edge (or Esc / Android back) goes back one screen.
+	if current_screen == "performance":
+		return
+	if event is InputEventScreenTouch:
+		if event.index != 0:
+			return
+		if event.pressed:
+			_back_tracking = event.position.x <= 64.0
+			_back_start = event.position
+			_back_usec = Time.get_ticks_usec()
+		else:
+			if _back_tracking and event.position.x - _back_start.x > 110.0 and absf(event.position.y - _back_start.y) < 96.0 and Time.get_ticks_usec() - _back_usec < 700000:
+				_back_tracking = false
+				get_viewport().set_input_as_handled()
+				go_back()
+			_back_tracking = false
+	elif event is InputEventScreenDrag and _back_tracking:
+		if event.position.x - _back_start.x > 120.0 and absf(event.position.y - _back_start.y) < 96.0:
+			_back_tracking = false
+			get_viewport().set_input_as_handled()
+			go_back()
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if _modal_layer != null and _modal_layer.get_child_count() > 0:
+			close_modal()
+		else:
+			go_back()
+		get_viewport().set_input_as_handled()
+
+func go_back() -> void:
+	if _modal_layer != null and _modal_layer.get_child_count() > 0:
+		close_modal()
+		return
+	if current_screen == "title" or current_screen == "performance":
+		return
+	var target := String(BACK_MAP.get(current_screen, "title"))
+	Audio.play_sfx("click")
+	show_screen(target)
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
+		if current_screen == "title":
+			get_tree().quit()
+		else:
+			go_back()
 
 func _clear_toast(which: Control = null) -> void:
 	if which != null:
@@ -185,14 +328,14 @@ func show_how_to_play() -> void:
 		["Your goal", "Win Idol Star, or go as far as you can. Forty hopefuls start each season. Survive auditions and theatre week, make the Top 20, the Top 10 live shows and the Top 5 finale, then take the crown. After that, keep going: endless seasons, releases, tours, deals and endorsements await."],
 		["Daily rhythm", "Each day gives you 3 action points and three daily goals. Actions cost energy. When you finish your main event, the day ends and the world moves: rivals train, alumni release music, gossip spreads, and living costs bite every seven days."],
 		["Training", "Vocal Drill, Breath Work, Dance Class and Genre Lesson raise your stats. Rehearse Set adds up to +12 to your next performance. Vocal Rest restores energy, strain and burnout. Side Gig pays cash. Too much vocal strain can cost you your voice for two days."],
-		["Main events", "Go to Event opens today's show. Pick a song, an arrangement (Band, Stripped, Full Stage, Acoustic or Choir) and an emotion. Then plan the stage, then play the live performance minigame: tap pitch notes, hold your breath when the cyan bar shows, and hit dance sequences in order."],
+		["Main events", "Go to Event opens today's show. Pick a song, an arrangement (Band, Stripped, Full Stage, Acoustic or Choir) and an emotion. Then plan the stage, then play the stage performance: slide or tap in the scrolling pitch lane to follow the melody, tap BEAT on the purple markers, hold BREATH when the meter asks, swipe up for a camera cue, hold for a big note and double tap for a dance hit. High notes and ad-libs pay big in the sweet spot. The Stage Plan changes the chart as well as the score."],
 		["Auditions", "Producers panel: 2 of 3 YES earns a golden ticket. Judges panel: 3 of 4 YES sends you to theatre week. Singing a song a rival has planned steals it: you may gain an edge, but the rival remembers it."],
 		["Live shows and results", "Solo, group, genre and showcase nights are scored by the judges. Live nights add a regional public vote. On Results Night the bottom group sings again. The judges have one save for the whole season. Player in the bottom must win a sing-off performance."],
 		["The finale", "Five finalists sing a theme song, then a coronation song. That night is 40% of your final performance, coronation 60%. The winner is 65% public vote and 35% judges' combined score. The champion gets R500 000, a car, a trophy, 25 000 fans and three contract offers."],
 		["Rivals and the world", "Contestants, judges, mentors and the host remember what you do. Shade rivals, praise or insult judges, steal songs or beat them on stage, and their opinion of you changes. Their scores and votes can change too. Watch the World tab."],
 		["Career", "After the show (or whenever you have fans) you can release singles and albums, book tours and sign endorsements. Read contract fine print: advances, royalty rates, buyouts and the 360 clause matter. Hire a manager for better bookings and a lawyer to negotiate each offer once."],
 		["Four Chairs", "A side mode where you are a coach. Build a team of up to six in blind auditions (one block per stage), pick winners in battles and steal one losing artist, survive knockouts, then take your team through live playoffs. The public decides the instant save and the finale. Your progress is saved separately."],
-		["Controls", "Touch or click everything. In the performance minigame, tap the left, middle or right lane (desktop keys A, S, D), hold the HOLD BREATH button (Space) during breath events, and tap LEFT / UP / DOWN / RIGHT (arrow keys) for dance breaks. Everything is offline and autosaves after every action."],
+		["Controls", "Touch or click everything. Swipe in from the left edge (or press Esc / Android back) to go back. In the performance minigame: drag or tap the pitch lane, tap BEAT (Space), hold HOLD BREATH (H), hold BIG NOTE (B), CAMERA (C) or swipe up, DANCE (V) or double tap. Keyboard pitch keys are Up / Down. Settings has left-handed layout, note speed, landscape pitch lane and haptics. Everything is offline and autosaves after every action."],
 	]
 	for s in sections:
 		var p := UI.panel(UI.SURFACE2, 16, Color(1, 1, 1, 0.06), 1, 14, 10)
@@ -213,8 +356,21 @@ func start_new_game(profile: Dictionary, slot: int) -> void:
 	toast("Season 1 begins in %s. Train, then go to your first audition." % String(profile.get("city", "your city")))
 
 func save_auto() -> void:
-	if game != null:
+	if game == null:
+		return
+	if _save_slow and not _save_busy and is_inside_tree():
+		# The last save was slow: show a real loading state around this one.
+		_save_busy = true
+		show_loading("Saving your progress...")
+		await get_tree().process_frame
 		SaveManager.autosave(game)
+		hide_loading()
+		_save_busy = false
+		return
+	var t0 := Time.get_ticks_usec()
+	SaveManager.autosave(game)
+	var ms := float(Time.get_ticks_usec() - t0) / 1000.0
+	_save_slow = ms > 80.0
 
 func after_action(res: Dictionary) -> void:
 	if not bool(res.get("ok", false)):
@@ -491,6 +647,27 @@ func complete_performance(perf: Dictionary) -> void:
 	else:
 		Audio.play_sfx("good")
 	show_screen("result")
+
+func complete_fc_performance(perf: Dictionary, mode: String, artist_id: String) -> void:
+	# Four Chairs: the player's artist performs on the pitch lane before the
+	# live playoffs, instant save or finale resolves.
+	if fc_game == null:
+		show_screen("four_chairs")
+		return
+	var total := float(perf.get("total", 50.0))
+	var bonus := clampf((total - 52.0) * 0.16, -6.0, 8.0)
+	var boost := {"artist_id": artist_id, "bonus": bonus}
+	match mode:
+		"playoffs":
+			fc_game.run_playoffs(boost)
+		"instant_save":
+			fc_game.resolve_instant_save(boost)
+		"finale":
+			fc_game.run_finale(boost)
+	fc_game.save()
+	show_screen("four_chairs")
+	var an := String(fc_game.artists.get(artist_id, {}).get("name", "Your artist"))
+	toast("%s scored %d / 100 on stage (%s). Artist bonus %+.1f." % [an, int(round(total)), PerformanceLogic.verdict_label(total), bonus])
 
 func complete_singoff(perf: Dictionary) -> void:
 	if game == null or pending_event.is_empty():
