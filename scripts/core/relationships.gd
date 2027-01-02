@@ -421,6 +421,7 @@ static func interact(state: GameState, npc_id: String, action: String, arg: Vari
 		state.add_money(-cost_money, "Gift for %s" % String(npc.name))
 	if delta != 0:
 		adjust(state, npc_id, delta, "%s with %s" % [String(spec.label), String(npc.name)])
+		NPCAgent.on_player_action(state, npc_id, action, delta)
 	_mark_used(state, "%s|%s" % [npc_id, action])
 	if delta > 0:
 		r["mood"] = clampi(int(r.mood) + 2, 0, 100)
