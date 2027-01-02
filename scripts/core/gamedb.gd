@@ -6,7 +6,7 @@ extends RefCounted
 ## in order every time the database is opened, so old installs upgrade safely.
 
 const DB_PATH := "user://idolstar_db.json"
-const SCHEMA_VERSION := 3
+const SCHEMA_VERSION := 4
 
 
 static func empty() -> Dictionary:
@@ -16,6 +16,7 @@ static func empty() -> Dictionary:
 		"slots": {},
 		"entitlements": {},
 		"community": {},
+		"agents": {},
 	}
 
 
@@ -64,6 +65,8 @@ static func migrate(db: Dictionary) -> Dictionary:
 		_migrate_2_entitlements(db)
 	if v < 3:
 		_migrate_3_community(db)
+	if v < 4:
+		_migrate_4_agents(db)
 	db["schema_version"] = SCHEMA_VERSION
 	return db
 
@@ -119,6 +122,22 @@ static func _migrate_3_community(db: Dictionary) -> void:
 		var slot: Variant = db["slots"][key]
 		if slot is Dictionary and slot.has("state_text") and not slot.has("summary"):
 			slot["summary"] = _summary_from_text(String(slot["state_text"]))
+
+
+static func _migrate_4_agents(db: Dictionary) -> void:
+	# v3 -> v4: learned NPC agent weights live in their own table so they
+	# survive sessions and seasons. Keyed by agent_key (archetype/role).
+	if not (db.get("agents", null) is Dictionary):
+		db["agents"] = {}
+	for key in db["agents"].keys():
+		var entry: Variant = db["agents"][key]
+		if not (entry is Dictionary):
+			db["agents"][key] = {}
+			continue
+		if not (entry.get("q", null) is Dictionary):
+			entry["q"] = {}
+		if not entry.has("epsilon"):
+			entry["epsilon"] = 0.3
 
 
 static func _summary_from_text(text: String) -> Dictionary:
