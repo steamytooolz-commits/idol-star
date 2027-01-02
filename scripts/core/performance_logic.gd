@@ -42,16 +42,40 @@ static func perfect_metrics(metrics: Dictionary) -> Dictionary:
 	m.breath_good = int(m.breath_total)
 	m.dance_hits = int(m.dance_total)
 	m.emotion_match = true
+	if m.has("pitch_acc") or m.has("stage_acc"):
+		m["pitch_acc"] = 1.0
+		m["timing_acc"] = 1.0
+		m["breath_acc"] = 1.0
+		m["stage_acc"] = 1.0
+		m["crowd_acc"] = 1.0
 	return m
 
 
 static func compute_score(metrics: Dictionary, ctx: Dictionary) -> Dictionary:
 	var total_notes := maxi(1, int(metrics.get("pitch_total", 0)))
 	var pitch_acc := clampf(float(metrics.get("pitch_hits", 0)) / float(total_notes), 0.0, 1.0)
+	if metrics.has("pitch_acc"):
+		pitch_acc = clampf(float(metrics.pitch_acc), 0.0, 1.0)
 	var timing_acc := clampf(float(metrics.get("timing_points", 0.0)) / float(total_notes), 0.0, 1.0)
+	if metrics.has("timing_acc"):
+		timing_acc = clampf(float(metrics.timing_acc), 0.0, 1.0)
 	var combo_factor := clampf(float(metrics.get("combo_max", 0)) / 12.0, 0.0, 1.0)
 	var breath_acc := 1.0 if int(metrics.get("breath_total", 0)) == 0 else clampf(float(metrics.get("breath_good", 0)) / float(metrics.breath_total), 0.0, 1.0)
+	if metrics.has("breath_acc"):
+		breath_acc = clampf(float(metrics.breath_acc), 0.0, 1.0)
 	var dance_acc := 1.0 if int(metrics.get("dance_total", 0)) == 0 else clampf(float(metrics.get("dance_hits", 0)) / float(metrics.dance_total), 0.0, 1.0)
+	var stage_acc := dance_acc
+	if metrics.has("stage_acc"):
+		stage_acc = clampf(float(metrics.stage_acc), 0.0, 1.0)
+	var crowd_acc := 0.0
+	if metrics.has("crowd_acc"):
+		crowd_acc = clampf(float(metrics.crowd_acc), 0.0, 1.0)
+	# Stage presence blends the cue/special score with crowd energy when the
+	# new pitch-lane metrics are present. Old metrics keep the dance score.
+	if metrics.has("stage_acc") and metrics.has("crowd_acc"):
+		dance_acc = clampf(0.7 * stage_acc + 0.3 * crowd_acc, 0.0, 1.0)
+	else:
+		crowd_acc = stage_acc
 	var stats: Dictionary = ctx.get("stats", {})
 	var charisma := float(stats.get("charisma", 50.0))
 	var emotion_acc := 1.0 if bool(metrics.get("emotion_match", false)) else clampf(0.35 + charisma * 0.004, 0.35, 0.65)
@@ -91,8 +115,10 @@ static func compute_score(metrics: Dictionary, ctx: Dictionary) -> Dictionary:
 	var total := clampf(base + additive, 0.0, 100.0)
 	return {
 		"total": total, "skill": skill, "base": base, "additive": additive,
-		"components": {"pitch": pitch_acc, "timing": timing_acc, "breath": breath_acc, "dance": dance_acc, "emotion": emotion_acc},
+		"components": {"pitch": pitch_acc, "timing": timing_acc, "breath": breath_acc, "crowd": crowd_acc, "stage": stage_acc, "dance": dance_acc, "emotion": emotion_acc},
+		"breakdown": {"pitch": pitch_acc, "timing": timing_acc, "breath": breath_acc, "crowd": crowd_acc, "stage": stage_acc},
 		"pitch": pitch_acc, "timing": timing_acc, "breath": breath_acc, "dance": dance_acc, "emotion": emotion_acc,
+		"crowd": crowd_acc, "stage": stage_acc,
 		"stat_factor": stat_factor, "fit_factor": fit_factor, "energy_factor": energy_factor, "burnout_factor": burnout_factor,
 		"voice_factor": voice_factor, "genre_factor": genre_factor, "glitch_factor": glitch_factor, "arrangement_bonus": arrangement_bonus,
 	}
